@@ -1,16 +1,14 @@
-# Model card: YOUR AGENT
+# Model card: imitation CNN trained on 16,000 games
 
-> This directory starts as a copy of `agents/baseline`. Replace everything below as your agent changes.
-
-
-- **Name:** imitation baseline (residual CNN, no search)
+- **Name:** imitation policy (residual CNN, no search), trained on 16,000 games
 - **Tournament device:** cpu
-- **Core model:** `model.py` `PolicyNet(in_planes=22, channels=64, blocks=4)`; scores every (from, to) square pair
-- **Parameters:** 314,057 as counted by `python -m fow.params agents/baseline` (312,896 trainable weights plus batch-norm statistics stored in the file)
-- **Weight files and SHA-256:** `weights/model.safetensors`, `0a0bab7d26538b29f320e550141b7cce98e3e6729043f7a465ea4b79b8e740d5`
+- **Core model:** `model.py` `PolicyNet(in_planes=22, channels=64, blocks=4)`; scores every (from, to) square pair. Same code as the course baseline; only the weights differ.
+- **Parameters:** 314,057 as counted by `python -m fow.params submission` (312,896 trainable weights plus batch-norm statistics stored in the file)
+- **Weight files and SHA-256:** `weights/model.safetensors`, `6f722bef109f872a7231eaec995a38189c90f450fe6630e298277e9102f73afe`
 - **Input:** 22 planes; see `features.py`
-- **Training data:** about 83,000 positions from 4,000 games between reference bots, each labelled with full-board Stockfish 16 at 5,000 nodes (`baselines/imitation/generate_data.py --games 4000 --workers 2 --seed 0`)
-- **Training:** `baselines/imitation/train.py --epochs 8 --seed 0` (AdamW, one-cycle learning rate 2e-3, batch 256)
-- **Training compute:** about 12 minutes on 2 CPU cores; no GPU
-- **Validation match with teacher:** 39.4% of held-out positions (top move equals the teacher's)
+- **Training data:** 323,310 positions from 16,000 games between reference bots, each labelled with full-board Stockfish 19 at 5,000 nodes (`baselines/imitation/generate_data.py --games 16000 --workers 8 --seed 0`). The exact data depends on `--workers 8`.
+- **Training:** `baselines/imitation/train.py --epochs 8 --seed 0 --device cpu` (AdamW, one-cycle learning rate 2e-3, batch 256)
+- **Training compute:** MacBook Air (Apple Silicon), CPU only, no GPU. Data generation 19 min 23 s on 8 workers (about 2.6 CPU core-hours); training about 24 minutes (8 epochs at about 183 s).
+- **Validation match with teacher:** 40.2% of held-out positions (top move equals the teacher's)
+- **Local rating:** 1326, 95% interval [1261, 1388], from 200 games against bot:greedy and bot:guess-sf-4x500 (see JOURNAL.md, 2026-11-17)
 - **How to reproduce:** `bash reproduce.sh` (see `REPRODUCE.md`)
