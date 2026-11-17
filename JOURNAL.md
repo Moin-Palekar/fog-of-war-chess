@@ -15,5 +15,63 @@ This is where the evidence for your grade lives (see docs/GRADING.md).
 
 ---
 
-### 2026-10-__: reproduced the baseline
-- ...
+### 2026-11-15: late start and repository setup
+- **Context:** I had misunderstood what the project was about. I thought it was to build any
+  deep learning project, so I initially planned motion prediction tested on the nuScenes dataset
+  used in autonomous driving. When I reread an announcement I had missed, I realized the project
+  is the Fog-of-War chess agent; the TA confirmed this by email on Nov 13. So this repository and
+  its history start on Nov 15.
+- **Commit:** 1ea4d67 (adds the tournament device line to submission/MODEL.md).
+- **Setup:** The template has no "Use this template" button, so the repository was created by
+  cloning the course repository and running `gh repo create --private` (the course's 6 commits
+  are kept; mine start at 1ea4d67). `upstream` points at the course repository for fixes.
+  Python 3.11.16 venv, `pip install -e ".[baseline,dev]"` (torch 2.15.0), 11 tests pass,
+  Stockfish 19 (Homebrew). Collaborators: 3rdAT, Slash0BZ, cse598topicsintrodlasu-bz.
+- **Result:** `python -m fow.validate submission --device cpu --games 10`: VALID, 314,057
+  parameters, 10/10 wins vs bot:random, identical replay, 3.99e7 FLOPs per move.
+  Released as `entry-1` (unchanged baseline weights) as a safety net for the pre-tournament.
+- **Decision:** Keep the unchanged baseline as a valid entry first, so the pre-tournament is
+  covered, then reproduce its rating and run one controlled experiment before Nov 17.
+- **AI help:** Claude gave the setup commands, drafted the factual lines and the decision line,
+  and refined the wording of my context line.
+
+### 2026-11-15: reproduced the baseline
+- **Question / hypothesis:** The shipped baseline should rate close to the course's ~1217.
+- **Commit:** 1ea4d67 (baseline weights unchanged).
+- **Setup:** `python -m fow.arena submission bot:greedy bot:guess-sf-4x500 --games 100 --workers 4`,
+  200 games on a MacBook Air CPU. guess-sf uses Stockfish 19 here.
+- **Result:** 77/100 vs bot:greedy, 78/100 vs bot:guess-sf-4x500, all games ended by king
+  capture. Rating **1246, 95% interval [1193, 1303]**; the course's 1217 is inside it.
+- **Decision:** Use this as the reference point for the first experiment.
+- **AI help:** Claude gave the command and drafted this entry from the arena output.
+
+### 2026-11-17: does more training data help? (4,000 vs 16,000 games)
+- **Question / hypothesis:** With more training data the network sees more instances of the
+  patterns it needs to learn. Those patterns may be needed at test time, so more data gives it
+  more patterns about how to play chess well. I expect the 16K model to rate higher than the
+  4K model.
+- **Commit:** b4bcf1c (no code changes; only `--games` differs).
+- **Setup:** Data from `generate_data.py --workers 8 --seed 0`, both labelled by Stockfish 19 at
+  5,000 nodes: 4,000 games gave 80,737 positions (4 min 15 s), 16,000 games gave 323,310
+  positions (19 min 23 s), on a MacBook Air CPU. Both trained with `train.py --epochs 8 --seed 0
+  --device cpu`, same 314,057-parameter network. With equal epochs the 16K model also gets about
+  4x more training updates.
+- **Result:** Rated in one round-robin, 100 games per pairing (`python -m fow.arena runs/agent_g16k
+  runs/agent_g4k bot:greedy bot:guess-sf-4x500 --mode round-robin --games 100 --workers 8`).
+  Validation match with teacher after 8 epochs: 4K 38.4% (train loss 1.456), 16K 40.2% (train
+  loss 1.738). The 4K model's train loss kept falling while validation stayed flat from epoch 5,
+  a sign of overfitting; the 16K model was still improving.
+  Scores vs bots: 16K 86/100 vs greedy, 83/100 vs guess-sf-4x500; 4K 71/100 and 74/100.
+  The head-to-head was 100/100 for 16K, but the 100 games contained only 2 distinct move
+  sequences: both agents are deterministic, so each colour assignment replays the same game.
+  I excluded the head-to-head and refit with `fow.elo` on the 500 games against the bots:
+  **16K 1326 [1261, 1388], 4K 1200 [1150, 1242]**. The intervals do not overlap, so the 16K model
+  is stronger by about 126 Elo. The retrained 4K model is consistent with the shipped baseline
+  (1246 [1193, 1303]). Rating took 600 games on 8 workers, about 25 minutes.
+- **Decision:** My hypothesis that more data leads to better test-time performance held: the
+  16K model is about 126 Elo stronger than the 4K model, with non-overlapping intervals. The 16K
+  model becomes the entry. Next I will add more data to see if it keeps improving, then train
+  with the JEPA framework to see if that is better, and rate models against the bots rather than
+  against each other.
+- **AI help:** Claude gave the commands, drafted the setup and result lines, refined the wording
+  of my hypothesis and decision, and spotted that the head-to-head games repeated.
