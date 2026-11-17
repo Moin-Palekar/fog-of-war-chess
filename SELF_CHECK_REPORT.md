@@ -11,6 +11,7 @@ Audit against SUBMISSION_SELF_CHECK.md (Nov 11 announcement), run on 2026-11-17.
   - `python -m fow.validate submission --device cpu --games 10`
   - `python -m fow.arena submission bot:random bot:greedy --games 4 --device cpu --workers 1 --official`
     (run twice, in two fresh processes, outputs compared game by game)
+  - `bash reproduce.sh` (in a separate fresh clone of `entry-2`)
 
 | Check | Status | Evidence or remaining work |
 |---|---|---|
@@ -25,11 +26,12 @@ Audit against SUBMISSION_SELF_CHECK.md (Nov 11 announcement), run on 2026-11-17.
 | Seeded replay and state isolation | PASS | Validator replay: same moves. Fresh-process check: 8/8 games identical. `reset` creates a new memory each game |
 | Inference-policy and dependency review | PASS | Static review: moves chosen only by the network's scores; plain code only encodes the observation and keeps a last-seen memory of this game (`fow/memory.py`). No files written, no network access, no extra threads or processes. Imports: torch, numpy, safetensors, `fow` |
 | Model card and reproduction documentation | PASS | `MODEL.md`, `REPRODUCE.md`, `reproduce.sh` describe the same pipeline (16,000 games, `--workers 8`, seed 0, 8 epochs), with hardware and times |
-| Full reproduction and strength comparison | NOT RUN | `reproduce.sh` has not yet been run from a fresh clone; planned before the final entry (Dec 4), ideally on Sol |
+| Full reproduction and strength comparison | PASS (on Mac) | `bash reproduce.sh` from a fresh clone of `entry-2` (MacBook Air, CPU): 42.5 min end to end (12:15 to 12:58), VALID, rebuilt weights byte-identical to the entry (SHA-256 `6f722bef...2f73afe` for both), so no strength difference is possible. Not yet run on Sol |
 | Repository access, release, and AI disclosure | PASS | Private repo; collaborators 3rdAT, Slash0BZ, cse598topicsintrodlasu-bz (all accepted); release `entry-2`; `AI_USE.md` and commit trailers |
 
 Arena results were ordinary wins and losses; all 8 games ended by king capture, with no agent errors,
 failed resets, illegal moves or limit forfeits in the logs. A VALID result alone is not an overall
-certification; the checks marked NOT RUN or NEEDS STAFF INFORMATION remain open.
+certification; the checks marked NEEDS STAFF INFORMATION remain open, and reproduction has not yet
+been run on Sol.
 
 AI help: Claude ran the audit with me and drafted this report from the command outputs.
