@@ -75,3 +75,33 @@ This is where the evidence for your grade lives (see docs/GRADING.md).
   against each other.
 - **AI help:** Claude gave the commands, drafted the setup and result lines, refined the wording
   of my hypothesis and decision, and spotted that the head-to-head games repeated.
+
+### 2026-11-27: pre-tournament result
+- **Result:** entry-2 (16K model) rated **1231.2 raw Elo, 95% interval [1118.1, 1325.0]**, 19th of 31
+  entries (course announcement, Nov 23). My local estimate against the reference bots was
+  1326 [1261, 1388]; the intervals barely overlap, so the tournament rating is probably lower.
+- **Interpretation:** The reference bots are probably easy to play against, and my classmates'
+  agents are far better, so rating only against the bots overestimated my agent's strength.
+- **Decision:** I will focus on the JEPA model, and later train on games against stronger
+  opponents to see whether that closes the gap. I will also rate against a stronger bot
+  (bot:guess-sf-16x1000), not only bot:greedy and bot:guess-sf-4x500.
+- **AI help:** Claude compared the result with my local rating and refined the wording of my
+  interpretation and decision.
+
+### 2026-11-27: does the JEPA loss help? (same network with vs without the JEPA loss)
+- **Question / hypothesis:** Training the predictor's predicted latent to match the latent of the
+  full board after a move is played teaches it the consequence of each move on the board, which
+  it can use at test time. The scoring head learns from Stockfish to score the predicted
+  consequences of all candidate moves at test time. I expect the model trained with the JEPA
+  loss to rate higher than the same network trained without it.
+- **Commit:** 7d34581 (JEPA data generator, networks, training script and agent).
+- **Setup:** Data from `jepa/generate_data.py --games 16000 --workers 8 --seed 0`: the same 323,310
+  positions and Stockfish 19 labels as the 16K data, plus the full real board after 4 candidate
+  moves per position (teacher move + 3 random legal moves); 19 min 17 s on a MacBook Air CPU.
+  Two models trained with `jepa/train.py --epochs 8 --seed 0 --device cpu`, identical except
+  `--jepa-weight 1` (JEPA) vs `--jepa-weight 0` (move loss only). Both rated against bot:greedy and
+  bot:guess-sf-4x500 (100 games each); reference: the 16K baseline at 1326 [1261, 1388].
+- **Result:** (to fill in after rating)
+- **Decision:** (to fill in after rating)
+- **AI help:** Claude wrote the code and commands from my design, drafted the setup lines, and
+  refined the wording of my hypothesis.
