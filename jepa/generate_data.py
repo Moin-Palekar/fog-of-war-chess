@@ -1,0 +1,148 @@
+"""Generate data for the JEPA agent.
+
+It plays and labels exactly the same games and positions as baselines/imitation/generate_data.py
+(same --games, --workers and --seed give the same x, y and legal), and adds, for K candidate moves
+per position, the FULL real board after that move. Those full boards are the inputs of the JEPA
+target encoder during training only; the agent never sees them at play time.
+
+    python jepa/generate_data.py --games 16000 --workers 8 --out data/jepa16k --seed 0
+
+Writes one .npz shard per worker with
+    x       uint8 [N, 22, 8, 8]   fogged input planes (see agents/baseline/features.py)
+    y       int16 [N]             teacher move index
+    legal   uint8 [N, 512]        packed bit mask of legal move indices
+    cand    int16 [N, K]          candidate move indices; cand[:, 0] is the teacher move
+    next_x  uint8 [N, K, 176]     packed full-board planes (22 x 64 bits) after each candidate
+"""
+
+import argparse
+import importlib.util
+import multiprocessing as mp
+import os
+import random
+import sys
+
+import chess
+import chess.engine
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "agents", "baseline"))
+from features import N_PLANES, ORDER, encode, legal_indices, move_index, orient  # noqa: E402
+from fow.bots import make_bot, stockfish_path  # noqa: E402
+from fow.game import Game  # noqa: E402
+from fow.memory import Memory  # noqa: E402
+
+# Reuse the course generator's matchups and teacher, so the games and labels match it exactly.
+_spec = importlib.util.spec_from_file_location(
+    "imitation_generate_data", os.path.join(ROOT, "baselines", "imitation", "generate_data.py"))
+_base = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_base)
+MATCHUPS, teacher_move = _base.MATCHUPS, _base.teacher_move
+
+K = 4  # candidate moves per position: the teacher move plus K - 1 random legal moves
+
+
+def encode_full(board: chess.Board, color: str) -> np.ndarray:
+    """The whole real board in the same 22 planes as features.encode, seen from `color`:
+    every enemy piece visible, every square visible, no memory, no lost square."""
+    me = chess.WHITE if color == "white" else chess.BLACK
+    x = np.zeros((N_PLANES, 64), np.uint8)
+    for sq, piece in board.piece_map().items():
+        plane = ORDER.index(piece.symbol().upper()) + (0 if piece.color == me else 6)
+        x[plane, orient(sq, color)] = 1
+    x[12] = 1
+    if board.has_kingside_castling_rights(me):
+        x[19] = 1
+    if board.has_queenside_castling_rights(me):
+        x[20] = 1
+    return x.reshape(N_PLANES, 8, 8)
+
+
+def board_after(board: chess.Board, uci: str) -> chess.Board:
+    """A copy of the real board with one move played; the original board is not changed."""
+    after = board.copy(stack=False)
+    after.push(chess.Move.from_uci(uci))
+    return after
+
+
+def candidates(teacher: int, idx_to_uci: dict, crng: random.Random) -> list:
+    """The teacher move index first, then K - 1 other legal move indices chosen at random.
+    With fewer legal moves than K, the teacher index fills the remaining slots."""
+    others = [i for i in idx_to_uci if i != teacher]
+    picks = crng.sample(others, min(K - 1, len(others)))
+    picks += [teacher] * (K - 1 - len(picks))
+    return [teacher] + picks
+
+
+def worker(args):
+    wid, n_games, nodes, keep, out, seed = args
+    rng = random.Random(seed + wid)                      # the same stream as the course generator
+    crng = random.Random(1_000_003 * (seed + 1) + wid)  # a separate stream for the candidates
+    engine = chess.engine.SimpleEngine.popen_uci(stockfish_path())
+    engine.configure({"Threads": 1, "Hash": 16})
+    bots = {}
+    xs, ys, legals, cands, nexts = [], [], [], [], []
+    for g in range(n_games):
+        a, b = rng.choice(MATCHUPS)
+        if rng.random() < 0.5:
+            a, b = b, a
+        for spec in (a, b):
+            if spec not in bots:
+                bots[spec] = make_bot(spec)
+        players = {"white": bots[a], "black": bots[b]}
+        players["white"].reset("white", rng.randrange(1 << 30))
+        players["black"].reset("black", rng.randrange(1 << 30))
+        mem = {"white": Memory(), "black": Memory()}
+        game = Game()
+        while not game.over:
+            obs = game.observation()
+            c = obs["color"]
+            mem[c].update(obs)
+            if rng.random() < keep:
+                label = teacher_move(engine, game, nodes)
+                if label is not None:
+                    if len(label) == 5:
+                        label = label[:4] + "q"
+                    idx_to_uci = legal_indices(obs)
+                    mask = np.zeros(64 * 64, np.uint8)
+                    mask[list(idx_to_uci)] = 1
+                    t = move_index(label, c)
+                    cand = candidates(t, idx_to_uci, crng)
+                    xs.append(encode(obs, mem[c].last_seen))
+                    ys.append(t)
+                    legals.append(np.packbits(mask))
+                    cands.append(cand)
+                    nexts.append(np.stack([np.packbits(encode_full(board_after(game.board, idx_to_uci[i]), c))
+                                           for i in cand]))
+            game.play(players[c].act(obs))
+        if (g + 1) % 50 == 0:
+            print(f"worker {wid}: {g + 1}/{n_games} games, {len(ys)} positions", flush=True)
+    engine.quit()
+    for bot in bots.values():
+        bot.close()
+    path = os.path.join(out, f"shard_{seed}_{wid}.npz")
+    np.savez_compressed(path, x=np.stack(xs), y=np.array(ys, np.int16), legal=np.stack(legals),
+                        cand=np.array(cands, np.int16), next_x=np.stack(nexts))
+    return len(ys)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--games", type=int, default=1000)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--nodes", type=int, default=5000, help="Stockfish nodes per label")
+    ap.add_argument("--keep", type=float, default=0.5, help="fraction of positions kept")
+    ap.add_argument("--out", default="data/jepa")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    per = [args.games // args.workers + (1 if i < args.games % args.workers else 0) for i in range(args.workers)]
+    jobs = [(i, per[i], args.nodes, args.keep, args.out, args.seed) for i in range(args.workers)]
+    with mp.get_context("spawn").Pool(args.workers) as pool:
+        n = sum(pool.map(worker, jobs))
+    print(f"wrote {n} positions to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
