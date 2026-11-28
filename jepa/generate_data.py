@@ -1,9 +1,9 @@
-"""Generate data for the JEPA agent.
+"""Generate data for the JEPA agents.
 
 It plays and labels exactly the same games and positions as baselines/imitation/generate_data.py
-(same --games, --workers and --seed give the same x, y and legal), and adds, for K candidate moves
-per position, the FULL real board after that move. Those full boards are the inputs of the JEPA
-target encoder during training only; the agent never sees them at play time.
+(same --games, --workers and --seed give the same x, y and legal), and adds the FULL real board,
+both now and after K candidate moves. Those full boards are used as training targets only; the
+agent never sees them at play time.
 
     python jepa/generate_data.py --games 16000 --workers 8 --out data/jepa16k --seed 0
 
@@ -11,10 +11,10 @@ Writes one .npz shard per worker with
     x       uint8 [N, 22, 8, 8]   fogged input planes (see agents/baseline/features.py)
     y       int16 [N]             teacher move index
     legal   uint8 [N, 512]        packed bit mask of legal move indices
+    full_x  uint8 [N, 176]        packed full-board planes (22 x 64 bits) of the position itself
     cand    int16 [N, K]          candidate move indices; cand[:, 0] is the teacher move
-    next_x  uint8 [N, K, 176]     packed full-board planes (22 x 64 bits) after each candidate
+    next_x  uint8 [N, K, 176]     packed full-board planes after each candidate
 """
-
 import argparse
 import importlib.util
 import multiprocessing as mp
@@ -82,7 +82,7 @@ def worker(args):
     engine = chess.engine.SimpleEngine.popen_uci(stockfish_path())
     engine.configure({"Threads": 1, "Hash": 16})
     bots = {}
-    xs, ys, legals, cands, nexts = [], [], [], [], []
+    xs, ys, legals, fulls, cands, nexts = [], [], [], [], [], []
     for g in range(n_games):
         a, b = rng.choice(MATCHUPS)
         if rng.random() < 0.5:
@@ -112,6 +112,7 @@ def worker(args):
                     xs.append(encode(obs, mem[c].last_seen))
                     ys.append(t)
                     legals.append(np.packbits(mask))
+                    fulls.append(np.packbits(encode_full(game.board, c)))
                     cands.append(cand)
                     nexts.append(np.stack([np.packbits(encode_full(board_after(game.board, idx_to_uci[i]), c))
                                            for i in cand]))
@@ -123,7 +124,7 @@ def worker(args):
         bot.close()
     path = os.path.join(out, f"shard_{seed}_{wid}.npz")
     np.savez_compressed(path, x=np.stack(xs), y=np.array(ys, np.int16), legal=np.stack(legals),
-                        cand=np.array(cands, np.int16), next_x=np.stack(nexts))
+                        full_x=np.stack(fulls), cand=np.array(cands, np.int16), next_x=np.stack(nexts))
     return len(ys)
 
 

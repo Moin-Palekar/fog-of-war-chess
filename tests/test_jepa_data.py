@@ -87,3 +87,8 @@ def test_generator_keeps_the_course_positions_and_labels(tmp_path):
     assert np.array_equal(a["cand"][:, 0], a["y"])
     planes = np.unpackbits(a["next_x"], axis=2).reshape(n, gen.K, gen.N_PLANES, 64)
     assert (planes[:, :, 12] == 1).all()                # every target is a full board
+    assert a["full_x"].shape == (n, 176)
+    full = np.unpackbits(a["full_x"], axis=1).reshape(n, gen.N_PLANES, 8, 8)
+    assert (full[:, 0:6] == a["x"][:, 0:6]).all()       # own pieces agree with the fogged view
+    assert (a["x"][:, 6:12] <= full[:, 6:12]).all()     # every visible enemy piece is on the full board
+    assert (full[:, 12] == 1).all()                     # the full board sees every square
