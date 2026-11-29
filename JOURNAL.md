@@ -67,7 +67,8 @@ This is where the evidence for your grade lives (see docs/GRADING.md).
   I excluded the head-to-head and refit with `fow.elo` on the 500 games against the bots:
   **16K 1326 [1261, 1388], 4K 1200 [1150, 1242]**. The intervals do not overlap, so the 16K model
   is stronger by about 126 Elo. The retrained 4K model is consistent with the shipped baseline
-  (1246 [1193, 1303]). Rating took 600 games on 8 workers, about 25 minutes.
+  (1246 [1193, 1303]). Rating took 600 games on 8 workers, a few minutes (corrected on Nov 28: an
+  earlier version of this line said about 25 minutes, which was wrong).
 - **Decision:** My hypothesis that more data leads to better test-time performance held: the
   16K model is about 126 Elo stronger than the 4K model, with non-overlapping intervals. The 16K
   model becomes the entry. Next I will add more data to see if it keeps improving, then train
@@ -98,10 +99,37 @@ This is where the evidence for your grade lives (see docs/GRADING.md).
 - **Setup:** Data from `jepa/generate_data.py --games 16000 --workers 8 --seed 0`: the same 323,310
   positions and Stockfish 19 labels as the 16K data, plus the full real board after 4 candidate
   moves per position (teacher move + 3 random legal moves); 19 min 17 s on a MacBook Air CPU.
-  Two models trained with `jepa/train.py --epochs 8 --seed 0 --device cpu`, identical except
-  `--jepa-weight 1` (JEPA) vs `--jepa-weight 0` (move loss only). Both rated against bot:greedy and
-  bot:guess-sf-4x500 (100 games each); reference: the 16K baseline at 1326 [1261, 1388].
-- **Result:** (to fill in after rating)
-- **Decision:** (to fill in after rating)
-- **AI help:** Claude wrote the code and commands from my design, drafted the setup lines, and
-  refined the wording of my hypothesis.
+  Two models (711,817 parameters each) trained with `jepa/train.py --epochs 8 --seed 0
+  --device cpu`, identical except `--jepa-weight 1` (JEPA, 63 min) vs `--jepa-weight 0` (move loss
+  only, 36 min). Both, and the 16K baseline as a reference, rated with `fow.arena` against
+  bot:greedy, bot:guess-sf-4x500 and bot:guess-sf-16x1000, first 100 games per bot, then a second
+  run with 300 games per bot (900 per model, about 20 s per run). Agents only played the bots,
+  never each other.
+- **Result:** Validation match with teacher after 8 epochs: JEPA 40.5% (best 40.7%, epoch 7),
+  no JEPA 40.2% (best 40.9%, epoch 6, then falling: mild overfitting). The JEPA loss fell from
+  0.288 to 0.116, so the predictor did learn to predict the board after a move.
+  With 900 games per model: **JEPA 1312 [1289, 1339], no JEPA 1332 [1305, 1361], 16K baseline
+  1305 [1285, 1330]**. Scores out of 300 vs greedy / guess-sf-4x500 / guess-sf-16x1000: JEPA
+  246 / 239 / 202.5, no JEPA 257 / 245 / 202, 16K baseline 252 / 249 / 180. (The first run with
+  100 games per bot gave 1308, 1351 and 1329, with wider intervals.) All three intervals
+  overlap: no measurable difference. My hypothesis is not supported.
+- **Interpretation:** The design that was built did not do what I intended. I wanted the agent to
+  uncover the hidden pieces. This version's target did include the hidden pieces (it was the
+  full real board after the move), but its predictor mixed the whole board into one blob of
+  numbers instead of keeping each square separate, and its loss was averaged over all squares
+  for only 4 moves per position, where most squares are easy. So it never directly uncovered
+  what is on each hidden square. I think the predictor did learn how the board evolves after a
+  move, but the scoring head still had no usable picture of where the opponent's pieces are,
+  and that is key to judging whether a move is good.
+- **Decision:** I will build JEPA v2, with two changes. First, everything works square by
+  square: the encoder gives a latent for each of the 64 squares, the predictor uncovers the
+  full real board now, including the hidden opponent pieces, and for every legal move it
+  uncovers the full board after that move, all with small convolutional networks over the 8x8
+  board. Second, the uncovering loss is applied directly to the squares that are hidden in the
+  fogged view, for the board now and after each stored candidate move. The scoring head scores
+  each uncovered board after a move, and the agent plays the best. I will compare three arms of
+  the same network: the JEPA uncovering loss, no extra loss, and a loss that names each hidden
+  square's real piece directly, to tell whether a gain comes from the JEPA method or from
+  uncovering the board at all.
+- **AI help:** Claude wrote the code and commands from my design, drafted the setup and result
+  lines, refined the wording of my hypothesis, interpretation and decision.
