@@ -6,6 +6,7 @@ both now and after K candidate moves. Those full boards are used as training tar
 agent never sees them at play time.
 
     python jepa/generate_data.py --games 16000 --workers 8 --out data/jepa16k --seed 0
+    python jepa/generate_data.py --games 16000 --workers 8 --out data/plan16k --seed 0 --plan-nodes 2000
 
 Writes one .npz shard per worker with
     x       uint8 [N, 22, 8, 8]   fogged input planes (see agents/baseline/features.py)
@@ -14,6 +15,11 @@ Writes one .npz shard per worker with
     full_x  uint8 [N, 176]        packed full-board planes (22 x 64 bits) of the position itself
     cand    int16 [N, K]          candidate move indices; cand[:, 0] is the teacher move
     next_x  uint8 [N, K, 176]     packed full-board planes after each candidate
+and, with --plan-nodes > 0 (planning labels, from a second Stockfish so the teacher labels above
+are unchanged), for the real board after each candidate with the opponent to move:
+    value     float32 [N, K]       win probability for the player to move now (0 lost .. 1 won)
+    reply_x   uint8 [N, K, 176]    packed full-board planes after the opponent's best reply
+    value_ok  bool [N, K]          False where Stockfish failed (skip in training)
 """
 import argparse
 import importlib.util
@@ -75,14 +81,49 @@ def candidates(teacher: int, idx_to_uci: dict, crng: random.Random) -> list:
     return [teacher] + picks
 
 
+def plan_labels(engine, after: chess.Board, me: bool, nodes: int):
+    """Planning labels for the real board right after my move (opponent to move).
+    Returns (value, reply_board, ok): value = my win probability (0..1), reply_board = the real
+    board after the opponent's best reply. Fog-of-war rules first, as in the course teacher:
+    their king already captured -> 1.0; my king capturable -> 0.0 with that capture as the reply.
+    Otherwise Stockfish's evaluation (converted to a win probability) and its best reply."""
+    if after.king(not me) is None:
+        return 1.0, after, True
+    my_king = after.king(me)
+    attackers = after.attackers(not me, my_king)
+    if attackers:
+        frm = min(attackers)
+        promo = (chess.QUEEN if after.piece_type_at(frm) == chess.PAWN
+                 and chess.square_rank(my_king) in (0, 7) else None)
+        reply = after.copy(stack=False)
+        reply.push(chess.Move(frm, my_king, promotion=promo))
+        return 0.0, reply, True
+    try:
+        info = engine.analyse(after.copy(stack=False), chess.engine.Limit(nodes=nodes))
+        value = float(info["score"].pov(me).wdl().expectation())
+        reply = after.copy(stack=False)
+        pv = info.get("pv") or []
+        if pv:
+            reply.push(pv[0])
+        return value, reply, True
+    except Exception:
+        return 0.5, after, False
+
+
 def worker(args):
-    wid, n_games, nodes, keep, out, seed = args
+    wid, n_games, nodes, keep, out, seed, *rest = args
+    plan_nodes = rest[0] if rest else 0
     rng = random.Random(seed + wid)                      # the same stream as the course generator
     crng = random.Random(1_000_003 * (seed + 1) + wid)  # a separate stream for the candidates
     engine = chess.engine.SimpleEngine.popen_uci(stockfish_path())
     engine.configure({"Threads": 1, "Hash": 16})
+    planner = None
+    if plan_nodes > 0:                                   # a second engine: the teacher's hash is untouched
+        planner = chess.engine.SimpleEngine.popen_uci(stockfish_path())
+        planner.configure({"Threads": 1, "Hash": 16})
     bots = {}
     xs, ys, legals, fulls, cands, nexts = [], [], [], [], [], []
+    values, replies, oks = [], [], []
     for g in range(n_games):
         a, b = rng.choice(MATCHUPS)
         if rng.random() < 0.5:
@@ -109,22 +150,33 @@ def worker(args):
                     mask[list(idx_to_uci)] = 1
                     t = move_index(label, c)
                     cand = candidates(t, idx_to_uci, crng)
+                    afters = [board_after(game.board, idx_to_uci[i]) for i in cand]
                     xs.append(encode(obs, mem[c].last_seen))
                     ys.append(t)
                     legals.append(np.packbits(mask))
                     fulls.append(np.packbits(encode_full(game.board, c)))
                     cands.append(cand)
-                    nexts.append(np.stack([np.packbits(encode_full(board_after(game.board, idx_to_uci[i]), c))
-                                           for i in cand]))
+                    nexts.append(np.stack([np.packbits(encode_full(b_, c)) for b_ in afters]))
+                    if planner is not None:
+                        me = chess.WHITE if c == "white" else chess.BLACK
+                        labels = [plan_labels(planner, b_, me, plan_nodes) for b_ in afters]
+                        values.append([v for v, _, _ in labels])
+                        replies.append(np.stack([np.packbits(encode_full(r, c)) for _, r, _ in labels]))
+                        oks.append([ok for _, _, ok in labels])
             game.play(players[c].act(obs))
         if (g + 1) % 50 == 0:
             print(f"worker {wid}: {g + 1}/{n_games} games, {len(ys)} positions", flush=True)
     engine.quit()
+    if planner is not None:
+        planner.quit()
     for bot in bots.values():
         bot.close()
-    path = os.path.join(out, f"shard_{seed}_{wid}.npz")
-    np.savez_compressed(path, x=np.stack(xs), y=np.array(ys, np.int16), legal=np.stack(legals),
-                        full_x=np.stack(fulls), cand=np.array(cands, np.int16), next_x=np.stack(nexts))
+    arrays = dict(x=np.stack(xs), y=np.array(ys, np.int16), legal=np.stack(legals),
+                  full_x=np.stack(fulls), cand=np.array(cands, np.int16), next_x=np.stack(nexts))
+    if planner is not None:
+        arrays.update(value=np.array(values, np.float32), reply_x=np.stack(replies),
+                      value_ok=np.array(oks, bool))
+    np.savez_compressed(os.path.join(out, f"shard_{seed}_{wid}.npz"), **arrays)
     return len(ys)
 
 
@@ -134,12 +186,15 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--nodes", type=int, default=5000, help="Stockfish nodes per label")
     ap.add_argument("--keep", type=float, default=0.5, help="fraction of positions kept")
+    ap.add_argument("--plan-nodes", type=int, default=0,
+                    help="Stockfish nodes per planning label (value + reply); 0 = no planning labels")
     ap.add_argument("--out", default="data/jepa")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     per = [args.games // args.workers + (1 if i < args.games % args.workers else 0) for i in range(args.workers)]
-    jobs = [(i, per[i], args.nodes, args.keep, args.out, args.seed) for i in range(args.workers)]
+    jobs = [(i, per[i], args.nodes, args.keep, args.out, args.seed, args.plan_nodes)
+            for i in range(args.workers)]
     with mp.get_context("spawn").Pool(args.workers) as pool:
         n = sum(pool.map(worker, jobs))
     print(f"wrote {n} positions to {args.out}")
