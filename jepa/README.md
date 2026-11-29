@@ -32,3 +32,31 @@ Example:
     python jepa/train.py --data data/jepa16k --agent-dir runs/agent_jepa --epochs 8 --seed 0
 
 Tests: `tests/test_jepa_data.py`, `tests/test_jepa_model.py`.
+## JEPA v2: uncover the hidden board
+
+v1 never directly tried to see the hidden pieces. v2 does:
+
+1. **Encoder:** fogged planes -> latent map, 16 numbers per square.
+2. **Uncover now:** refines the map into a guess of the whole board, hidden squares included.
+3. **Predictor (uncover after):** board map + one move (from/to planes) -> the board after that
+   move, for every legal move.
+4. **Score head:** scores each after-board; the agent plays the best one.
+
+Files: `agents/jepa2/` (model, agent, features), `jepa/train2.py`, `tests/test_jepa2.py`.
+397,590 parameters.
+
+Training loss = move loss (teacher move must score highest among all legal moves) + an uncover
+loss on squares hidden from the player only (not visible, no own piece), for the board now and
+after each of the K=4 stored candidate moves. Three arms, chosen with `--aux`:
+
+| `--aux` | Uncover loss |
+|---|---|
+| `jepa` | per-square MSE to an EMA target encoder's map of the real board (layer-normalized per square, no gradient) |
+| `pieces` | per-square cross-entropy to the real piece (0 empty, 1..12) |
+| `none` | none (control) |
+
+Needs the `full_x` and `next_x` arrays from `jepa/generate_data.py`. Example (about 30 minutes
+per arm on an Apple GPU, about 7 hours on CPU):
+
+    cp -r agents/jepa2 runs/agent_v2_jepa
+    python jepa/train2.py --data data/jepa2_16k --agent-dir runs/agent_v2_jepa --aux jepa --device mps
