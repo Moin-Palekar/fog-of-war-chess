@@ -172,3 +172,58 @@ options.)
 - Next idea if v2 shows any gain: a two-move version (my move, then a guess of the opponent's
   reply, then score). In fog-of-war the danger of a move is often the reply, so this may be where
   a world model really helps. If v2 shows no gain, this goes in the report as future work.
+
+## Nov 29: JEPA v2 result
+
+- **Result:** Elo with 900 games each (300 per bot): **`none` 1341 [1313, 1367], `jepa` 1335
+  [1306, 1363], `pieces` 1313 [1285, 1336]**. Scores out of 300 vs greedy / guess-sf-4x500 /
+  guess-sf-16x1000: `none` 249 / 257 / 206, `jepa` 248 / 254 / 205, `pieces` 252 / 236 / 200.
+  Validation match with teacher: 36.1% / 36.4% / 36.1% (v1 was 40.5%).
+  Uncovering check (`jepa/probe2.py`: a linear probe on the "uncover now" map, held-out positions,
+  hidden squares only). Hidden enemy pieces named correctly: last-seen reference 7.6%, `none`
+  36.4%, `jepa` 48.3%, `pieces` 68.2% (its own piece head 68.3%).
+- **Interpretation:** My hypothesis is not supported. `jepa` equals `none` even though it is better
+  at uncovering the hidden pieces, and `pieces` uncovers best of all but is not better at playing.
+  So uncovering the board doesn't really help with play here. I think the reason is the teacher:
+  every arm copies Stockfish's move, and Stockfish chose it seeing the whole board. At test time
+  my agent has incomplete information, so it is trying to imitate something it can't really
+  imitate. Uncovering helps less than I expected because the agent doesn't learn the value of a
+  move; it just tries to copy a decision made in a different kind of environment. Also, the
+  direct way (`pieces`) uncovered better than JEPA, which goes against the reason in my hypothesis.
+- **Decision:** My stopping rule said to stop JEPA experiments. I am deviating from it for one
+  last experiment, because I now think JEPA may shine in planning with uncertain information,
+  which I didn't think of earlier: guess the opponent's reply after my move, and judge the
+  resulting position. This is the last experiment before choosing the final model on Dec 1.
+
+## Nov 29: planning hypothesis (written before training)
+
+**What changes.** Instead of imitating Stockfish (unrealistic, because Stockfish sees the whole
+board and my agent doesn't), the agent judges the **value** of the position. For each legal move it
+uncovers the board after my move (as in v2), imagines the board after the opponent's reply, and a
+value head rates that board for me (0 lost, 1 won). The value labels are Stockfish's evaluation of
+the real board after my move (which already assumes the opponent's best reply), converted to
+0..1, and the reply targets are the real board after Stockfish's best reply. Trained with MSE, the
+value head learns the expected value over what the fog hides. The v2 move loss stays as a policy,
+and the move is chosen by policy plus value with a fixed weight set before rating.
+
+**Arms** (same data, seed and epochs; all predict the same value label):
+- `plan2-jepa`: value judged on the imagined board after the reply, with JEPA uncovering (also on
+  the board after the reply).
+- `plan2-none`: the same without the uncover loss. JEPA vs no JEPA, both planning.
+- `plan1-jepa`: value judged right after my move, no reply step. Does imagining the reply help?
+Reference: v2 `none` (1341).
+
+**Prediction.** `plan2-jepa` is at least 50 Elo better than v2 `none`. `plan2-none` and
+`plan1-jepa` are lower than `plan2-jepa`; I don't know which of those two is better.
+
+**Why.** Learning the value of a position is something the agent can actually do with incomplete
+information, unlike copying a full-information decision. And predicting the opponent's reply
+lets the predictor model the opponent; I think the JEPA arm will predict the reply better than
+the arm without it. The evidence against this: in v2, direct piece labels uncovered the board
+better than JEPA did, so JEPA may not be the best predictor here either.
+
+**What I'll conclude and do.**
+- `plan2-jepa` ≈ `plan2-none`: JEPA doesn't help even when planning. I stop JEPA work.
+- No planning arm clearly beats v2 `none` (1341): planning with a value doesn't help here either.
+- Final model (Dec 1): the highest-rated agent overall; if ratings overlap, the simpler and more
+  reproducible one.
