@@ -17,7 +17,8 @@ Writes one .npz shard per worker with
     next_x  uint8 [N, K, 176]     packed full-board planes after each candidate
 and, with --plan-nodes > 0 (planning labels, from a second Stockfish so the teacher labels above
 are unchanged), for the real board after each candidate with the opponent to move:
-    value     float32 [N, K]       win probability for the player to move now (0 lost .. 1 won)
+    value     float32 [N, K]       cp_to_value(cp): 0 lost .. 1 won, for the player to move now
+    cp        int16 [N, K]         Stockfish score in centipawns (mate +-(9000 - plies), king capture +-10000)
     reply_x   uint8 [N, K, 176]    packed full-board planes after the opponent's best reply
     value_ok  bool [N, K]          False where Stockfish failed (skip in training)
 """
@@ -81,14 +82,24 @@ def candidates(teacher: int, idx_to_uci: dict, crng: random.Random) -> list:
     return [teacher] + picks
 
 
+KING_CP = 10000   # centipawn code for a king capture (fog-of-war rule), above any mate score
+MATE_CP = 9000    # mate in N is stored as +-(MATE_CP - N plies)
+CP_SCALE = 400    # Elo-style curve: value = 1 / (1 + 10 ** (-cp / CP_SCALE)); +400 cp ~ 0.91
+
+
+def cp_to_value(cp: float) -> float:
+    return 1.0 / (1.0 + 10.0 ** (-cp / CP_SCALE))
+
+
 def plan_labels(engine, after: chess.Board, me: bool, nodes: int):
     """Planning labels for the real board right after my move (opponent to move).
-    Returns (value, reply_board, ok): value = my win probability (0..1), reply_board = the real
+    Returns (value, cp, reply_board, ok): cp = Stockfish's score for me in centipawns (mates
+    as +-(MATE_CP - plies)), value = cp_to_value(cp) (0 lost .. 1 won), reply_board = the real
     board after the opponent's best reply. Fog-of-war rules first, as in the course teacher:
-    their king already captured -> 1.0; my king capturable -> 0.0 with that capture as the reply.
-    Otherwise Stockfish's evaluation (converted to a win probability) and its best reply."""
+    their king already captured -> +KING_CP; my king capturable -> -KING_CP with that capture
+    as the reply."""
     if after.king(not me) is None:
-        return 1.0, after, True
+        return 1.0, KING_CP, after, True
     my_king = after.king(me)
     attackers = after.attackers(not me, my_king)
     if attackers:
@@ -97,17 +108,17 @@ def plan_labels(engine, after: chess.Board, me: bool, nodes: int):
                  and chess.square_rank(my_king) in (0, 7) else None)
         reply = after.copy(stack=False)
         reply.push(chess.Move(frm, my_king, promotion=promo))
-        return 0.0, reply, True
+        return 0.0, -KING_CP, reply, True
     try:
         info = engine.analyse(after.copy(stack=False), chess.engine.Limit(nodes=nodes))
-        value = float(info["score"].pov(me).wdl().expectation())
+        cp = int(info["score"].pov(me).score(mate_score=MATE_CP))
         reply = after.copy(stack=False)
         pv = info.get("pv") or []
         if pv:
             reply.push(pv[0])
-        return value, reply, True
+        return cp_to_value(cp), cp, reply, True
     except Exception:
-        return 0.5, after, False
+        return 0.5, 0, after, False
 
 
 def worker(args):
@@ -123,7 +134,7 @@ def worker(args):
         planner.configure({"Threads": 1, "Hash": 16})
     bots = {}
     xs, ys, legals, fulls, cands, nexts = [], [], [], [], [], []
-    values, replies, oks = [], [], []
+    values, cps, replies, oks = [], [], [], []
     for g in range(n_games):
         a, b = rng.choice(MATCHUPS)
         if rng.random() < 0.5:
@@ -160,9 +171,10 @@ def worker(args):
                     if planner is not None:
                         me = chess.WHITE if c == "white" else chess.BLACK
                         labels = [plan_labels(planner, b_, me, plan_nodes) for b_ in afters]
-                        values.append([v for v, _, _ in labels])
-                        replies.append(np.stack([np.packbits(encode_full(r, c)) for _, r, _ in labels]))
-                        oks.append([ok for _, _, ok in labels])
+                        values.append([v for v, _, _, _ in labels])
+                        cps.append([cp for _, cp, _, _ in labels])
+                        replies.append(np.stack([np.packbits(encode_full(r, c)) for _, _, r, _ in labels]))
+                        oks.append([ok for _, _, _, ok in labels])
             game.play(players[c].act(obs))
         if (g + 1) % 50 == 0:
             print(f"worker {wid}: {g + 1}/{n_games} games, {len(ys)} positions", flush=True)
@@ -174,7 +186,8 @@ def worker(args):
     arrays = dict(x=np.stack(xs), y=np.array(ys, np.int16), legal=np.stack(legals),
                   full_x=np.stack(fulls), cand=np.array(cands, np.int16), next_x=np.stack(nexts))
     if planner is not None:
-        arrays.update(value=np.array(values, np.float32), reply_x=np.stack(replies),
+        arrays.update(value=np.array(values, np.float32), cp=np.array(cps, np.int16),
+                      reply_x=np.stack(replies),
                       value_ok=np.array(oks, bool))
     np.savez_compressed(os.path.join(out, f"shard_{seed}_{wid}.npz"), **arrays)
     return len(ys)
