@@ -133,3 +133,42 @@ This is where the evidence for your grade lives (see docs/GRADING.md).
   uncovering the board at all.
 - **AI help:** Claude wrote the code and commands from my design, drafted the setup and result
   lines, refined the wording of my hypothesis, interpretation and decision.
+## Nov 29: JEPA v2 hypothesis (written before training)
+
+**What changes from v1.** v1 only predicted a latent after each move and never directly tried to
+see the hidden pieces. In v2 the model first uncovers the whole board from what I can see: a guess
+of every square, including the opponent's hidden pieces. Then, for each of my legal moves, the
+predictor uncovers the whole board after that move. The scoring head scores each of those uncovered
+boards and I play the best one. The predictor does not guess the opponent's reply; it shows the
+board right after my move. The uncover loss is only on squares hidden from me, both for the board
+now and for the board after the 4 stored candidate moves.
+
+**Setup.** 397,590 params. Three arms with the same seed, data (323,310 positions from 16K games)
+and 8 epochs; the only difference is the uncover loss:
+- `jepa`: match the target encoder's 16-number summary of each real hidden square (EMA target
+  encoder, no gradient).
+- `pieces`: name the real piece on each hidden square (13 options).
+- `none`: no uncover loss (control).
+Each arm is rated against the 3 bots, 300 games each.
+
+**Prediction.** The `jepa` arm beats both `none` and `pieces` by at least 50 Elo (about the size
+of difference our rating intervals can show).
+
+**Why.** `pieces` has to put its effort into exactly which piece is on each hidden square, even
+when that doesn't matter for choosing a move. `jepa` predicts a learned summary of each square, so
+it can keep what matters for play (for example danger, likely piece types, what a capture would
+reveal) and drop details that don't. The risk to this reasoning: the board is small and exact (13
+options per square), so the direct way may work just as well. (Refined with Claude: my first
+version said `pieces` must commit to one answer, but its output is also a probability over the 13
+options.)
+
+**What I'll conclude.**
+- `jepa` ≈ `none`: the JEPA framework doesn't add much to this fog-of-war variant. I stop JEPA
+  experiments and move to the size trade-off and the write-up.
+- `pieces` beats `none` but `jepa` doesn't: uncovering the board helps, but the JEPA way of
+  doing it doesn't.
+- `jepa` beats both by 50+ Elo: uncovering in latent space helps, and v2 becomes the candidate
+  for the final entry.
+- Next idea if v2 shows any gain: a two-move version (my move, then a guess of the opponent's
+  reply, then score). In fog-of-war the danger of a move is often the reply, so this may be where
+  a world model really helps. If v2 shows no gain, this goes in the report as future work.
