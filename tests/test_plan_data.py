@@ -89,3 +89,31 @@ def test_worker_with_planning_labels_keeps_the_teacher_labels(tmp_path):
     ok = b["value"][b["value_ok"]]
     assert ok.min() >= 0.0 and ok.max() <= 1.0
     assert np.abs(b["cp"]).max() <= gen.KING_CP
+
+
+@needs_stockfish
+def test_worker_with_an_agent_playing_keeps_its_positions(tmp_path):
+    import json
+    import torch
+    from safetensors.torch import save_file
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir()
+    for name in ("agent.py", "features.py", "model.py"):
+        shutil.copy(os.path.join(ROOT, "agents", "plan", name), agent_dir / name)
+    cfg = {"in_planes": 22, "channels": 64, "blocks": 4, "latent_channels": 16,
+           "plan_steps": 1, "value_weight": 5.0, "aux": "jepa", "cp_scale": 1000.0}
+    json.dump(cfg, open(agent_dir / "config.json", "w"))
+    (agent_dir / "weights").mkdir()
+    spec = importlib.util.spec_from_file_location("plan_model_for_gen_test", agent_dir / "model.py")
+    model = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(model)
+    torch.manual_seed(0)
+    net = model.PlanNet(22, 64, 4, 16, 1, 5.0)
+    save_file(net.state_dict(), str(agent_dir / "weights" / "model.safetensors"))
+    out = tmp_path / "out"
+    out.mkdir()
+    n = gen.worker((0, 2, 200, 1.0, str(out), 3, 200, str(agent_dir), "bot:greedy"))
+    d = np.load(out / "shard_3_0.npz")
+    assert n > 0 and len(d["y"]) == n
+    assert d["value"].shape == (n, gen.K) and d["reply_x"].shape == (n, gen.K, 176)
+    assert d["value_ok"].mean() > 0.9

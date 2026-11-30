@@ -7,6 +7,11 @@ agent never sees them at play time.
 
     python jepa/generate_data.py --games 16000 --workers 8 --out data/jepa16k --seed 0
     python jepa/generate_data.py --games 16000 --workers 8 --out data/plan16k --seed 0 --plan-nodes 2000
+    python jepa/generate_data.py --games 4000 --workers 8 --out data/dagger --seed 1 --plan-nodes 2000 --agent submission --keep 1.0
+
+With --agent (DAgger): that agent plays every game against --opponent (default bot:guess-sf-16x1000),
+on a random color, and only the agent's own positions are kept and labelled; the agent's move is
+played, not the teacher's.
 
 Writes one .npz shard per worker with
     x       uint8 [N, 22, 8, 8]   fogged input planes (see agents/baseline/features.py)
@@ -121,9 +126,22 @@ def plan_labels(engine, after: chess.Board, me: bool, nodes: int):
         return 0.5, 0, after, False
 
 
+def load_agent(agent_dir: str):
+    """Load an agent folder the way the tournament host does (its own features.py and model.py),
+    on CPU."""
+    for name in ("features", "model"):
+        sys.modules.pop(name, None)
+    spec = importlib.util.spec_from_file_location("dagger_agent", os.path.join(agent_dir, "agent.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Agent(agent_dir, "cpu")
+
+
 def worker(args):
     wid, n_games, nodes, keep, out, seed, *rest = args
     plan_nodes = rest[0] if rest else 0
+    agent_dir = rest[1] if len(rest) > 1 else None
+    opponent = rest[2] if len(rest) > 2 else "bot:guess-sf-16x1000"
     rng = random.Random(seed + wid)                      # the same stream as the course generator
     crng = random.Random(1_000_003 * (seed + 1) + wid)  # a separate stream for the candidates
     engine = chess.engine.SimpleEngine.popen_uci(stockfish_path())
@@ -132,26 +150,37 @@ def worker(args):
     if plan_nodes > 0:                                   # a second engine: the teacher's hash is untouched
         planner = chess.engine.SimpleEngine.popen_uci(stockfish_path())
         planner.configure({"Threads": 1, "Hash": 16})
+    agent = load_agent(agent_dir) if agent_dir else None
     bots = {}
     xs, ys, legals, fulls, cands, nexts = [], [], [], [], [], []
     values, cps, replies, oks = [], [], [], []
     for g in range(n_games):
-        a, b = rng.choice(MATCHUPS)
-        if rng.random() < 0.5:
-            a, b = b, a
-        for spec in (a, b):
-            if spec not in bots:
-                bots[spec] = make_bot(spec)
-        players = {"white": bots[a], "black": bots[b]}
-        players["white"].reset("white", rng.randrange(1 << 30))
-        players["black"].reset("black", rng.randrange(1 << 30))
+        if agent is None:
+            a, b = rng.choice(MATCHUPS)
+            if rng.random() < 0.5:
+                a, b = b, a
+            for spec in (a, b):
+                if spec not in bots:
+                    bots[spec] = make_bot(spec)
+            players = {"white": bots[a], "black": bots[b]}
+            players["white"].reset("white", rng.randrange(1 << 30))
+            players["black"].reset("black", rng.randrange(1 << 30))
+            learner = None
+        else:
+            if opponent not in bots:
+                bots[opponent] = make_bot(opponent)
+            learner = "white" if rng.random() < 0.5 else "black"
+            other = "black" if learner == "white" else "white"
+            players = {learner: agent, other: bots[opponent]}
+            agent.reset(learner, rng.randrange(1 << 30))
+            bots[opponent].reset(other, rng.randrange(1 << 30))
         mem = {"white": Memory(), "black": Memory()}
         game = Game()
         while not game.over:
             obs = game.observation()
             c = obs["color"]
             mem[c].update(obs)
-            if rng.random() < keep:
+            if (learner is None or c == learner) and rng.random() < keep:
                 label = teacher_move(engine, game, nodes)
                 if label is not None:
                     if len(label) == 5:
@@ -201,12 +230,15 @@ def main():
     ap.add_argument("--keep", type=float, default=0.5, help="fraction of positions kept")
     ap.add_argument("--plan-nodes", type=int, default=0,
                     help="Stockfish nodes per planning label (value + reply); 0 = no planning labels")
+    ap.add_argument("--agent", default=None,
+                    help="DAgger: agent folder that plays every game (on CPU); only its positions are kept")
+    ap.add_argument("--opponent", default="bot:guess-sf-16x1000", help="the agent's opponent with --agent")
     ap.add_argument("--out", default="data/jepa")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     per = [args.games // args.workers + (1 if i < args.games % args.workers else 0) for i in range(args.workers)]
-    jobs = [(i, per[i], args.nodes, args.keep, args.out, args.seed, args.plan_nodes)
+    jobs = [(i, per[i], args.nodes, args.keep, args.out, args.seed, args.plan_nodes, args.agent, args.opponent)
             for i in range(args.workers)]
     with mp.get_context("spawn").Pool(args.workers) as pool:
         n = sum(pool.map(worker, jobs))
