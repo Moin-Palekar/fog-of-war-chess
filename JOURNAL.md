@@ -261,3 +261,27 @@ better than JEPA did, so JEPA may not be the best predictor here either.
 - **AI help:** Claude refined the wording, added the numbers and the pair-accuracy and loss facts,
   and pointed out that the 36-point gap is within the noise and that value-only was not better
   against guess-sf-4x500.
+
+## Nov 30: choosing the final model
+
+- **Result:** I re-rated the five best candidates on fresh games (`--seed 1`, 1,000 games per
+  bot, 3,000 each), because they were picked for scoring well on the seed-0 games. **`plan1-jepa`
+  1339 [1324, 1354]**, `plan2-jepa` policy only 1332 [1319, 1349], v2 `none` 1319 [1304, 1336],
+  v1 with JEPA off 1316 [1301, 1331], 16K baseline (entry-2) 1295 [1282, 1306]. v2 `none` dropped
+  from 1341 to 1319, so part of its earlier lead was luck.
+- **Decision:** The final model is `plan1-jepa`. It was near the top on both seeds and it is the
+  only candidate clearly better than the baseline (about +44 Elo, intervals don't overlap). Its
+  interval still overlaps with the others, so my rule (if they overlap, take the simpler and more
+  reproducible one) points to v1 with JEPA off. I am choosing the top-rated model instead,
+  because its gain over the baseline is real and I can test the reproduction before the
+  deadline. The cost: it is trained on the Mac GPU, so the reproduction is not bit-identical and
+  must be checked by retraining from a fresh clone and rating it (within 100 Elo).
+- **What I conclude about JEPA:** It helped what the model learned: it uncovered more hidden
+  pieces (48% vs 36%) and its value head ranked moves better (pair accuracy 0.905 vs 0.825). But
+  in my controlled comparisons it did not change the Elo. So JEPA helps, but not much in chess,
+  which does not need latent prediction as much as I thought. The final model's gain over the
+  baseline comes from the whole design (uncovering, value planning, more labels), not from JEPA
+  alone. It might do better against other students' agents than against the bots, but I have
+  not tested that.
+- **AI help:** Claude suggested the fresh-seed re-rating and refined the wording, and pointed
+  out that the gain over the baseline can't be credited to JEPA alone.
