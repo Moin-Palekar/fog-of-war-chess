@@ -285,3 +285,28 @@ better than JEPA did, so JEPA may not be the best predictor here either.
   not tested that.
 - **AI help:** Claude suggested the fresh-seed re-rating and refined the wording, and pointed
   out that the gain over the baseline can't be credited to JEPA alone.
+
+## Nov 30: DAgger hypothesis (written before training)
+
+**What changes.** Same model and settings as entry-3 (`plan1-jepa`); only the data changes. My
+entry-3 agent played 8,000 games against `bot:guess-sf-32x4000` (rated about 1308 [1264, 1354] in a
+small round robin, about 80 above the strongest bot in the old data), and every position my agent
+faced was labelled by full-board Stockfish (teacher move, value and reply). My agent's own move was
+played, not the teacher's, so the new data shows the positions my agent actually gets into and what
+it should have done there: it learns from its own mistakes (DAgger). Training uses the old 16,000
+games plus these. Two arms on this data: `plan1-jepa-dag` (as entry-3) and `plan1-none-dag` (no
+JEPA loss). Both are rated like the final candidates (3,000 games, `--seed 1`).
+
+**Prediction.** `plan1-jepa-dag` lands above entry-3's interval (above 1354; entry-3 rated 1339
+[1324, 1354] and 1320 [1307, 1331] in two runs of the same command), and above `plan1-none-dag`.
+
+**Why.** All my earlier training positions came from games between bots rated at most 1060, while
+my agent is about 1330, and my agents score worst against the strongest bot. With DAgger the
+training positions come from my own agent's games against a strong opponent, which are closer to
+what it will face in the tournament. I think the JEPA model will use this better, because it has a
+better understanding of the board than plain imitation. The evidence against this: so far JEPA
+improved what the model learned (48% vs 36% of hidden pieces uncovered) but never the Elo.
+
+**What I'll do.** Release `entry-4` only if a DAgger model's interval lies entirely above entry-3's
+(lower bound above 1354), because a new entry needs a much longer reproduction (about 5 hours) and a
+new audit. Otherwise entry-3 stays and this goes in the report.
