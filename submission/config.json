@@ -1,5 +1,10 @@
 {
  "in_planes": 22,
  "channels": 64,
- "blocks": 4
+ "blocks": 4,
+ "latent_channels": 16,
+ "plan_steps": 1,
+ "value_weight": 5.0,
+ "aux": "jepa",
+ "cp_scale": 1000.0
 }

@@ -2,22 +2,32 @@
 # Reproduce submission/ end to end, from a fresh clone. The staff run this file to replicate
 # my entry (docs/POLICIES.md), so keep it working and keep REPRODUCE.md in sync with it.
 #
-# It reproduces the entry trained on 16,000 games: about 20 minutes of data generation on
-# 8 CPU workers and about 25 minutes of training on CPU (measured on a MacBook Air; faster
-# with a GPU). The number of workers is fixed at 8 because the generated data depends on it.
+# The entry is the planning agent plan1-jepa (agents/plan, 430,402 parameters):
+#   1. data: 16,000 games between reference bots, labelled by full-board Stockfish, plus a
+#      Stockfish value and best reply for 4 candidate moves per position (a second engine, so
+#      the teacher labels are identical to the course generator's). About 60 minutes on 8 CPU
+#      workers (MacBook Air). The number of workers is fixed at 8 because the data depends on it.
+#   2. training: 8 epochs into submission/. About 30 minutes on an Apple GPU (mps); a CUDA GPU
+#      should be similar or faster; on CPU expect several hours.
+# GPU training is not bit-identical from run to run, so the rebuilt weights will not match the
+# submitted SHA-256. Check a rebuild by rating it against the reference bots instead; it should
+# land within 100 Elo of the submitted agent (about 1339 with this command, seed 1):
+#   python -m fow.arena submission bot:greedy bot:guess-sf-4x500 bot:guess-sf-16x1000 --games 1000 --workers 8 --seed 1
 #
-#   bash reproduce.sh                 # uses $STOCKFISH and $DEVICE (cpu or cuda)
+#   bash reproduce.sh                 # uses $STOCKFISH and $DEVICE (mps, cuda or cpu; auto if unset)
 set -euo pipefail
 WORKERS=8
-DEVICE=${DEVICE:-$(python -c "import torch; print('cuda' if torch.cuda.is_available() else 'cpu')")}
+DEVICE=${DEVICE:-$(python -c "import torch; print('mps' if torch.backends.mps.is_available() else 'cuda' if torch.cuda.is_available() else 'cpu')")}
 : "${STOCKFISH:?set STOCKFISH to your Stockfish binary (bash scripts/get_stockfish.sh)}"
+echo "device: $DEVICE"
 
-echo "== 1. data: 16,000 games between reference bots, labelled by full-board Stockfish"
-python baselines/imitation/generate_data.py --games 16000 --workers "$WORKERS" --out data/g16k --seed 0
+echo "== 1. data: 16,000 games, teacher labels plus planning labels (value and reply)"
+python jepa/generate_data.py --games 16000 --workers "$WORKERS" --out data/plan16k --seed 0 --plan-nodes 2000
 
-echo "== 2. training: 8 epochs into submission/"
-python baselines/imitation/train.py --data data/g16k --agent-dir submission --epochs 8 --seed 0 --device "$DEVICE"
+echo "== 2. training: plan1-jepa, 8 epochs into submission/"
+python jepa/train_plan.py --data data/plan16k --agent-dir submission --plan-steps 1 --aux jepa \
+    --epochs 8 --seed 0 --device "$DEVICE"
 
 echo "== 3. checks"
-python -m fow.validate submission --device "$DEVICE"
-sha256sum submission/weights/*.safetensors
+python -m fow.validate submission --device cpu
+if command -v sha256sum > /dev/null; then sha256sum submission/weights/*.safetensors; else shasum -a 256 submission/weights/*.safetensors; fi

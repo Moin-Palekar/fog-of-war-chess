@@ -1,7 +1,7 @@
-"""Baseline agent: a small CNN that imitates full-board Stockfish, playing from the fog.
-
-It keeps a memory of enemy pieces it has seen, encodes the observation (features.py), scores
-every move with the network (model.py) and plays the highest-scoring legal move. No search.
+"""Planning agent: encodes what it can see (features.py) plus a memory of enemy pieces, uncovers
+the full board, uncovers the board after each legal move, imagines the opponent's reply
+(plan_steps=2), and plays the move with the highest policy log-probability + value_weight * value.
+No search beyond that.
 """
 import json
 import os
@@ -12,8 +12,10 @@ from safetensors.torch import load_file
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from features import encode, legal_indices  # noqa: E402
-from model import PolicyNet  # noqa: E402
+from model import PlanNet  # noqa: E402
 from fow.memory import Memory  # noqa: E402
+
+MODEL_KEYS = ("in_planes", "channels", "blocks", "latent_channels", "plan_steps", "value_weight")
 
 
 class Agent:
@@ -24,7 +26,7 @@ class Agent:
             torch.set_num_threads(1)
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
-        self.net = PolicyNet(cfg["in_planes"], cfg["channels"], cfg["blocks"])
+        self.net = PlanNet(**{key: cfg[key] for key in MODEL_KEYS})
         self.net.load_state_dict(load_file(os.path.join(agent_dir, "weights", "model.safetensors")))
         self.net.to(self.device).eval()
 
@@ -35,7 +37,8 @@ class Agent:
     def act(self, obs: dict) -> str:
         self.memory.update(obs)
         x = torch.from_numpy(encode(obs, self.memory.last_seen)).float().unsqueeze(0).to(self.device)
-        logits = self.net(x)[0].cpu()
-        legal = legal_indices(obs)
-        best = max(legal, key=lambda i: logits[i].item())
-        return legal[best]
+        legal = legal_indices(obs)                      # move index -> UCI string
+        indices = list(legal)
+        moves = torch.tensor(indices, dtype=torch.long, device=self.device).unsqueeze(0)
+        scores = self.net(x, moves)[0].cpu()
+        return legal[indices[int(scores.argmax())]]
