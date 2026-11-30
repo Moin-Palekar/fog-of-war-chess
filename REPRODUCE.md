@@ -37,7 +37,7 @@
 
 | Stage | Command | Seed | Time and hardware |
 |---|---|---|---|
-| Policy + value + JEPA uncovering | `python jepa/train_plan.py --data data/plan16k --agent-dir submission --plan-steps 1 --aux jepa --epochs 8 --seed 0 --device mps` | 0 | about 29 min, Apple GPU (MacBook Air); several hours on CPU |
+| Policy + value + JEPA uncovering | `python jepa/train_plan.py --data data/plan16k --agent-dir submission --plan-steps 1 --aux jepa --epochs 8 --seed 0 --device mps` | 0 | about 30 min, Apple GPU (MacBook Air); several hours on CPU |
 
 ## 4. Building `submission/`
 
@@ -48,7 +48,9 @@ in `submission/` (`agent.py`, `features.py`, `model.py`) is committed and identi
 
 - `python -m fow.validate submission` prints VALID, with 430,402 parameters and about 1e8 FLOPs per move.
 - Validation (printed by training): policy match with the teacher about 40 to 41%, pair accuracy about 0.9.
-- Local rating about 1339, 95% interval [1324, 1354]
+- Full run from a fresh clone on the MacBook Air: 70 minutes, VALID, weights byte-identical to the
+  entry (SHA-256 `c00afb7e...7ca5ac`).
+- Local rating about 1320 to 1340: 1339 [1324, 1354] for the entry and 1320 [1307, 1331] for the rebuild
   (`python -m fow.arena submission bot:greedy bot:guess-sf-4x500 bot:guess-sf-16x1000 --games 1000 --workers 8 --seed 1`).
 
 ## 6. Compute used in total
@@ -58,9 +60,12 @@ Well within "hours, not days".
 
 ## 7. Known sources of variation
 
-- **Training on a GPU is not bit-identical** from run to run (mps and cuda kernels are not
-  deterministic), so a rebuild will not match the submitted SHA-256. Check it by rating it with the
-  command above; it should land within the replication tolerance (100 Elo).
+- **Training on a GPU:** on the same MacBook Air (mps) the rebuild was byte-identical. On other GPUs
+  (cuda) kernels may not be deterministic, so the weights may differ; then check the rebuild by
+  rating it with the command above. It should land within the replication tolerance (100 Elo).
+- **Ratings are not exactly repeatable:** the agent's moves are deterministic, but the
+  Stockfish-based bots are not. Two runs of the same 3,000-game command on identical weights gave
+  1339 and 1320; every game that differed first differed at a bot's move.
 - **Data:** a different `--workers` value splits the games differently, so the data differs.
 - **Stockfish version:** the labels were made with Stockfish 19; `get_stockfish.sh` downloads the
   latest release, which may label some positions differently.

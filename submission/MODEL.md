@@ -28,6 +28,8 @@
   with Stockfish that the teacher move beats a random candidate 90.9% of the time.
 - **Local rating:** 1339, 95% interval [1324, 1354], from 3,000 games (1,000 each) against bot:greedy,
   bot:guess-sf-4x500 and bot:guess-sf-16x1000 with `--seed 1`; 1336 [1308, 1364] from 900 games with
-  seed 0. The 16K baseline (entry-2) scored 1295 [1282, 1306] in the same 3,000-game rating.
-- **How to reproduce:** `bash reproduce.sh` (see `REPRODUCE.md`). GPU training is not bit-identical,
-  so a rebuild is checked by its rating, not its SHA-256.
+  seed 0. The same 3,000-game command on the rebuilt agent gave 1320 [1307, 1331]: the agent's moves
+  are deterministic, but the Stockfish-based bots are not exactly repeatable between runs. The 16K baseline (entry-2) scored 1295 [1282, 1306] in the same 3,000-game rating.
+- **How to reproduce:** `bash reproduce.sh` (see `REPRODUCE.md`). From a fresh clone on the same
+  MacBook Air it took 70 minutes and rebuilt these weights byte-identically (same SHA-256). On other
+  GPUs training may not be bit-identical; then check the rebuild by its rating.

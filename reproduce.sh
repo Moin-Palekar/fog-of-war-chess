@@ -9,9 +9,10 @@
 #      workers (MacBook Air). The number of workers is fixed at 8 because the data depends on it.
 #   2. training: 8 epochs into submission/. About 30 minutes on an Apple GPU (mps); a CUDA GPU
 #      should be similar or faster; on CPU expect several hours.
-# GPU training is not bit-identical from run to run, so the rebuilt weights will not match the
-# submitted SHA-256. Check a rebuild by rating it against the reference bots instead; it should
-# land within 100 Elo of the submitted agent (about 1339 with this command, seed 1):
+# On the MacBook Air that trained the entry, a fresh-clone run rebuilt the weights byte-identically
+# (70 minutes). On other GPUs training may not be bit-identical; then check a rebuild by rating it
+# against the reference bots; it should land within 100 Elo of the submitted agent (1320 to 1340
+# with this command, seed 1; the Stockfish-based bots are not exactly repeatable between runs):
 #   python -m fow.arena submission bot:greedy bot:guess-sf-4x500 bot:guess-sf-16x1000 --games 1000 --workers 8 --seed 1
 #
 #   bash reproduce.sh                 # uses $STOCKFISH and $DEVICE (mps, cuda or cpu; auto if unset)
