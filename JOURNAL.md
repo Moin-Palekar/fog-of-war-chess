@@ -227,3 +227,37 @@ better than JEPA did, so JEPA may not be the best predictor here either.
 - No planning arm clearly beats v2 `none` (1341): planning with a value doesn't help here either.
 - Final model (Dec 1): the highest-rated agent overall; if ratings overlap, the simpler and more
   reproducible one.
+
+## Nov 30: planning result
+
+- **Result:** Data: 16,000 games (same positions as before) with a Stockfish value and best
+  reply for each of the 4 candidates (2,000 nodes, a second engine so the teacher labels are
+  unchanged). Elo with 900 games each: **`plan1-jepa` 1336 [1308, 1364], `plan2-none` 1328
+  [1300, 1348], `plan2-jepa` 1305 [1286, 1331]**; reference v2 `none` 1341 [1313, 1367]. Scores
+  out of 300 vs greedy / guess-sf-4x500 / guess-sf-16x1000: `plan1-jepa` 256 / 265 / 187,
+  `plan2-none` 253 / 254 / 194, `plan2-jepa` 258 / 248 / 175 (v2 `none` 249 / 257 / 206).
+  The value head did learn: pair accuracy (it agrees with Stockfish that the teacher move is
+  better than a random candidate) 0.905 for `plan2-jepa`, 0.909 for `plan1-jepa`, but 0.825 for
+  `plan2-none`, so JEPA made the value head better at ranking moves. Policy teacher match rose to
+  about 41% (v2: 36%). Note: the value was trained with soft cross-entropy, not MSE as my
+  hypothesis said; both learn the expected value.
+- **Exploratory checks (decided after seeing the results):** the same `plan2-jepa` weights with
+  only the value weight changed. Policy only (weight 0): 1344 [1316, 1372], 261 / 249 / 204.
+  Value only (weight 1000): 1325 [1298, 1359], 265 / 240 / 193. So the value head can play by
+  itself about as well as imitation, but no way of combining them is better.
+- **Interpretation:** My hypothesis is not supported. `plan2-jepa` scored 36 below v2 `none`,
+  inside the noise, and nowhere near the +50 I predicted. The agents that use the value do
+  best against the weakest bot (greedy) and worst against the strongest one (guess-sf-16x1000).
+  My hypothesis for why: the value head learns values from the positions it saw in training,
+  which come from games between the course's bots and are often very lopsided, so it learned
+  how to win against weaker play but doesn't know how to handle a stronger opponent. I have not
+  tested this. It also doesn't explain why the imitation agents stop at the same level: all
+  eleven agents so far, copying or judging, with or without JEPA, one or two moves ahead, land
+  between 1305 and 1344 with overlapping intervals.
+- **Decision:** Stop JEPA experiments (both of my stopping conditions are met). Find the best of
+  the models so far and finish, since the deadline is close: re-rate the top candidates with
+  more games so the intervals are tighter, then pick the final model by my rule (highest rating;
+  if they still overlap, the simpler and more reproducible one).
+- **AI help:** Claude refined the wording, added the numbers and the pair-accuracy and loss facts,
+  and pointed out that the 36-point gap is within the noise and that value-only was not better
+  against guess-sf-4x500.
