@@ -310,3 +310,37 @@ improved what the model learned (48% vs 36% of hidden pieces uncovered) but neve
 **What I'll do.** Release `entry-4` only if a DAgger model's interval lies entirely above entry-3's
 (lower bound above 1354), because a new entry needs a much longer reproduction (about 5 hours) and a
 new audit. Otherwise entry-3 stays and this goes in the report.
+
+## Dec 1: DAgger result and entry-4
+
+- **Result:** The DAgger data took 3 h 33 min: 162,135 positions from 8,000 games of my entry-3
+  agent against `bot:guess-sf-32x4000`. Each model trained in about 45 minutes on the old data plus
+  this. Ratings, 3,000 games each (1,000 per bot):
+  **`plan1-jepa-dag` 1395 [1376, 1405] (seed 1) and 1396 [1377, 1414] (seed 2); `plan1-none-dag`
+  1386 [1367, 1400] and 1385 [1367, 1402]; entry-3 1330 [1316, 1344]** in the same seed-2 session.
+  Scores out of 1,000 vs greedy / guess-sf-4x500 / guess-sf-16x1000: `plan1-jepa-dag` 853.5 / 862 /
+  791 (seed 1) and 858 / 874 / 778 (seed 2); `plan1-none-dag` 847 / 866 / 773.5 and 842 / 883 / 759;
+  entry-3 832 / 834 / 676. Validation: pair accuracy 0.922 with JEPA vs 0.884 without; policy match
+  42.4% vs 42.0%.
+- **Head-to-head (`jepa/match.py`):** random 4-ply openings, each played twice with colors swapped,
+  no Stockfish in the games. Sanity check: an agent against itself scored exactly 0.500. My test,
+  stated before running: JEPA's score above 0.500 with the whole interval above it.
+  1,000 openings (seed 0): 1,021 wins, 13 draws, 966 losses, 0.514 [0.492, 0.535], +10 [-5, +24],
+  not conclusive. So I ran 4,000 new openings (seed 1, number fixed before running):
+  **4,093 wins, 51 draws, 3,856 losses, 0.515 [0.504, 0.526], +10 Elo [+3, +18]**. All 5,000
+  openings together: 5,114 wins, 64 draws, 4,822 losses, about +10 Elo.
+- **Interpretation:** DAgger works. Learning from its own games against a stronger opponent gave
+  about +65 Elo over entry-3, confirmed on two independent sets of games, and the gain is mostly
+  against the strongest bot (676 to about 780 out of 1,000), which is exactly the weakness I
+  explained before: all my earlier training positions came from games between weak bots. Both parts
+  of my hypothesis are supported. JEPA beats the same model without JEPA: the head-to-head on 4,000
+  new openings puts the whole interval above zero, and every test points the same way by the same
+  amount (+9 and +11 against the bots, +10 and +10 head-to-head). The edge is small (about +10 Elo),
+  and JEPA also ranks moves better (pair accuracy 0.922 vs 0.884). So with data from its own games,
+  JEPA does help play, not only the representation.
+- **Decision:** Release `entry-4` = `plan1-jepa-dag`. My rule is met: its lower bound (1376 and
+  1377) is above entry-3's upper bound (1354), and above entry-3's same-session interval (1344).
+  Before release: a fresh-clone run of the full reproduce.sh (about 5.5 hours) and the audit.
+  Future work, not now because of the deadline: `plan2-jepa` with DAgger, since plan1 does not model
+  the opponent's reply and JEPA helps here; more DAgger rounds.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
