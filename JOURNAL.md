@@ -344,3 +344,20 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   Future work, not now because of the deadline: `plan2-jepa` with DAgger, since plan1 does not model
   the opponent's reply and JEPA helps here; more DAgger rounds.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Dec 1: does JEPA's edge grow with model size and data? (written before training)
+
+- **Plan:** Use the free parameter budget. 96 channels instead of 64 gives 806,466 parameters,
+  still under 1M, so the size bonus is unchanged. First, on the same data as entry-4 (485,445
+  positions), train `plan1-jepa-dag-c96` and `plan1-none-dag-c96`. Later, after a second DAgger
+  round (half self-play from random openings, half a mix of stronger guess-sf bots), train JEPA and
+  no-JEPA again on all the data at the better width. Each JEPA vs no-JEPA pair is compared
+  head-to-head on 4,000 random openings, like the +10 [+3, +18] result at 64 channels.
+- **Prediction:** The 96-channel models are better than the 64-channel ones, and JEPA scales better
+  than no-JEPA: its edge grows with model size and with data. Each edge is measured to about +-8
+  Elo, so I will only call it a real increase if an edge reaches about +25 Elo or more (well above
+  the +10 at 64 channels); a smaller increase is within the noise.
+- **Why:** JEPA's loss teaches the model to uncover the hidden board on top of copying moves. A
+  bigger model has room to learn both, and more data from real games gives the uncovering more to
+  learn from, so I expect the gap to grow.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
