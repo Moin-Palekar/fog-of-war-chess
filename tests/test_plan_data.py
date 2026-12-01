@@ -117,3 +117,43 @@ def test_worker_with_an_agent_playing_keeps_its_positions(tmp_path):
     assert n > 0 and len(d["y"]) == n
     assert d["value"].shape == (n, gen.K) and d["reply_x"].shape == (n, gen.K, 176)
     assert d["value_ok"].mean() > 0.9
+
+
+def _random_plan_agent(path):
+    import json
+    import torch
+    from safetensors.torch import save_file
+    path.mkdir()
+    for name in ("agent.py", "features.py", "model.py"):
+        shutil.copy(os.path.join(ROOT, "agents", "plan", name), path / name)
+    json.dump({"in_planes": 22, "channels": 64, "blocks": 4, "latent_channels": 16, "plan_steps": 1,
+               "value_weight": 5.0, "aux": "jepa", "cp_scale": 1000.0}, open(path / "config.json", "w"))
+    (path / "weights").mkdir()
+    spec = importlib.util.spec_from_file_location("plan_model_for_gen_test2", path / "model.py")
+    model = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(model)
+    torch.manual_seed(0)
+    save_file(model.PlanNet(22, 64, 4, 16, 1, 5.0).state_dict(), str(path / "weights" / "model.safetensors"))
+
+
+@needs_stockfish
+def test_single_opponent_output_unchanged_by_the_new_options(tmp_path):
+    _random_plan_agent(tmp_path / "agent")
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    gen.worker((0, 2, 200, 1.0, str(a), 3, 200, str(tmp_path / "agent"), "bot:greedy"))
+    gen.worker((0, 2, 200, 1.0, str(b), 3, 200, str(tmp_path / "agent"), "bot:greedy", 0))
+    da, db = np.load(a / "shard_3_0.npz"), np.load(b / "shard_3_0.npz")
+    for key in ("x", "y", "legal", "cand", "value"):
+        assert np.array_equal(da[key], db[key]), key
+
+
+@needs_stockfish
+def test_self_play_with_random_openings_keeps_both_sides(tmp_path):
+    _random_plan_agent(tmp_path / "agent")
+    out = tmp_path / "out"
+    out.mkdir()
+    n = gen.worker((0, 2, 200, 1.0, str(out), 4, 200, str(tmp_path / "agent"), "self,bot:greedy", 4))
+    d = np.load(out / "shard_4_0.npz")
+    assert n > 0 and len(d["y"]) == n and d["value"].shape == (n, gen.K)
