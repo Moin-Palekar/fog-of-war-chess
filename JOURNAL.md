@@ -418,3 +418,19 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   interval above zero, and higher against the bots). No more experiments before the deadline: the
   reproduction chain is now about 10.5 hours and must run alone.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Dec 2: why did the no-JEPA value head fail on round-2 data? (written before testing)
+
+- **Observation:** the round-2 no-JEPA model ranked moves badly from its first epoch (pair accuracy
+  0.64 to 0.72 for all 8 epochs, 0.694 at the end), while the same architecture on round-1 data
+  reached 0.917 and round-2 JEPA reached 0.909. All models are trained from scratch on all their
+  data mixed together, so this is not catastrophic forgetting.
+- **Hypothesis:** without JEPA, nothing directly trains the "board after my move" network to show
+  what a move does, so on the harder round-2 data its value became move-blind: it judges the
+  position but barely separates the candidate moves. With JEPA, that network is trained to predict
+  the real board after each move, so the value stays move-aware.
+- **Test (`jepa/value_spread.py`, on fresh positions no model trained on):** I expect round-2 no-JEPA
+  to show a much smaller after-move change and value spread across the candidate moves than round-2
+  JEPA, with round-1 no-JEPA in between or fine. If the after-move change is similar for both, the
+  hypothesis is wrong.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
