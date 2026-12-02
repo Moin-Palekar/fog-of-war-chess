@@ -398,7 +398,7 @@ new audit. Otherwise entry-3 stays and this goes in the report.
 
 - **Result:** Round-2 data: 270,846 positions from 10,000 games of the 96-channel JEPA agent (half
   self-play, half the mix of stronger bots, 4 random opening moves). Trained at 96 channels on all
-  data (755,291 positions). Bot ratings, 3,000 games, `--seed 2`: **`plan1-jepa-r2` 1441 [1422, 1459]**,
+  data (756,291 positions). Bot ratings, 3,000 games, `--seed 2`: **`plan1-jepa-r2` 1441 [1422, 1459]**,
   `plan1-none-r2` 1410 [1395, 1428] (entry-4 1396, round-1 96-channel JEPA 1421 with the same seed).
   Scores out of 1,000 vs greedy / guess-sf-4x500 / guess-sf-16x1000: JEPA 892 / 901 / 810, no-JEPA
   878 / 875 / 787. Head-to-head (`jepa/match.py`): **vs entry-4 +98 Elo [+87, +108]** (2,000 openings,
