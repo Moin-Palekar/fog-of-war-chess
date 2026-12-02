@@ -361,3 +361,20 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   bigger model has room to learn both, and more data from real games gives the uncovering more to
   learn from, so I expect the gap to grow.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Dec 1: size result (64 vs 96 channels)
+
+- **Result:** Same data as entry-4 (485,445 positions), 96 channels (806,466 parameters, still under 1M).
+  Ratings, 3,000 games, `--seed 2`: **`plan1-jepa-dag-c96` 1421 [1404, 1439]**, `plan1-none-dag-c96`
+  1399 [1378, 1418]; at 64 channels with the same seed, `plan1-jepa-dag` (entry-4) 1396 [1377, 1414] and
+  `plan1-none-dag` 1385 [1367, 1402]. Validation: policy match 42.3% / 42.1%, pair accuracy 0.911 / 0.917.
+  Head-to-head (`jepa/match.py`): **96-channel JEPA vs entry-4: +14 Elo [+4, +24]** (2,000 openings,
+  seed 2; 2,074 wins, 14 draws, 1,912 losses). **96-channel JEPA vs 96-channel no-JEPA: +14 Elo [+7, +21]**
+  (4,000 openings, seed 3; 4,137 wins, 46 draws, 3,817 losses), compared with +10 [+3, +18] at 64 channels.
+- **Interpretation:** The bigger model is better: +14 head-to-head against entry-4 and +25 against the
+  bots, at no cost to the size bonus. JEPA keeps its edge at the bigger size (+14, the whole interval
+  above zero), so it is now confirmed at two model sizes. The edge went from +10 to +14, but my threshold
+  for calling it a real increase was +25, so I can't claim that JEPA's edge grows with size; it holds.
+- **Decision:** Use 96 channels from now on. The 96-channel JEPA agent plays the second DAgger round,
+  and it is the backup candidate for entry-5.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
