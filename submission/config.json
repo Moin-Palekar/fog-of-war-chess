@@ -1,6 +1,6 @@
 {
  "in_planes": 22,
- "channels": 64,
+ "channels": 96,
  "blocks": 4,
  "latent_channels": 16,
  "plan_steps": 1,
