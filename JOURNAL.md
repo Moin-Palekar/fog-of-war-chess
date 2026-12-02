@@ -434,3 +434,8 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   JEPA, with round-1 no-JEPA in between or fine. If the after-move change is similar for both, the
   hypothesis is wrong.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Hypothesis: plan2 + DAgger (Dec 2, future work)
+Plan2 (opponent reply) didn't beat plan1 before DAgger. I think that's because it never trained on positions where its own plans went wrong. With round-2 DAgger data, the reply tower would see the opponent's best answers to the agent's own moves, so plan2 + DAgger should beat plan1 + DAgger head-to-head. Not tested in the class project (stopped at entry-5); left as future work.
+
+AI-assisted wording; the idea is mine.
