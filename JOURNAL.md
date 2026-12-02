@@ -393,3 +393,28 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   above zero and is not lower than entry-4 against the bots. If round 2 does not beat the round-1
   96-channel model, that model is the entry-5 candidate instead.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Dec 2: second DAgger round result and entry-5
+
+- **Result:** Round-2 data: 270,846 positions from 10,000 games of the 96-channel JEPA agent (half
+  self-play, half the mix of stronger bots, 4 random opening moves). Trained at 96 channels on all
+  data (755,291 positions). Bot ratings, 3,000 games, `--seed 2`: **`plan1-jepa-r2` 1441 [1422, 1459]**,
+  `plan1-none-r2` 1410 [1395, 1428] (entry-4 1396, round-1 96-channel JEPA 1421 with the same seed).
+  Scores out of 1,000 vs greedy / guess-sf-4x500 / guess-sf-16x1000: JEPA 892 / 901 / 810, no-JEPA
+  878 / 875 / 787. Head-to-head (`jepa/match.py`): **vs entry-4 +98 Elo [+87, +108]** (2,000 openings,
+  2,542 wins, 13 draws, 1,445 losses); vs round-1 96-channel JEPA +70 [+59, +81]; **JEPA vs no-JEPA
+  +20 [+13, +27]** (4,000 openings). Validation: policy match 41.8% / 41.4%; pair accuracy **0.909 with
+  JEPA vs 0.694 without**.
+- **Interpretation:** The second round helped a lot again: +45 against the bots and +98 head-to-head
+  over entry-4. The head-to-head gain is about twice the bot gain, probably because self-play teaches
+  the agent to beat agents that play like itself; my tournament opponents are also neural agents, but
+  the bot number is the safer estimate. JEPA's edge over no-JEPA has grown at every step: +10 (64
+  channels), +14 (96 channels), +20 (96 channels with round-2 data). That is still below the +25 I set
+  as proof of growth, so I call it a consistent upward trend, not a proven one. Without JEPA, the value
+  head's ranking of moves dropped badly on the new data (0.694 vs 0.909), so the JEPA loss seems to keep
+  the value head stable when the data changes. My prediction is supported for beating entry-4 and the
+  round-1 model; for JEPA's edge growing, the trend points that way but does not reach my bar.
+- **Decision:** entry-5 = `plan1-jepa-r2`, per my rule (beats entry-4 head-to-head with the whole
+  interval above zero, and higher against the bots). No more experiments before the deadline: the
+  reproduction chain is now about 10.5 hours and must run alone.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
