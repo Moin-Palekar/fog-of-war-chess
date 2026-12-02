@@ -36,6 +36,10 @@
   games (1,000 each) against bot:greedy, bot:guess-sf-4x500 and bot:guess-sf-16x1000. Entry-3 rated
   1330 [1316, 1344] in the same `--seed 2` session. Score out of 1,000 with seed 2: greedy 858,
   guess-sf-4x500 874, guess-sf-16x1000 778 (entry-3: 832, 834, 676).
-- **Against the same model trained without the JEPA loss:** +10 Elo [-5, +24] in 2,000 head-to-head
-  games from 1,000 random openings with colors swapped (`jepa/match.py`); not a measurable edge.
-- **How to reproduce:** `bash reproduce.sh` (see `REPRODUCE.md`).
+- **Against the same model trained without the JEPA loss:** head-to-head from random openings, each
+  played twice with colors swapped (`jepa/match.py`): +10 Elo [-5, +24] on 1,000 openings, then
+  **+10 Elo [+3, +18] on 4,000 new openings** (4,093 wins, 51 draws, 3,856 losses): a small but
+  measurable edge for JEPA, matching +9 and +11 in the bot ratings.
+- **How to reproduce:** `bash reproduce.sh` (see `REPRODUCE.md`). From a fresh clone on the MacBook Air
+  the whole chain reproduced byte-identically: entry-3's model (`c00afb7e...`), the same 162,135 DAgger
+  positions, and these final weights (`894285f0...`); the rebuild rated 1385 [1366, 1402].

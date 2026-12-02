@@ -49,10 +49,12 @@ in `submission/` (`agent.py`, `features.py`, `model.py`) is committed and identi
 ## 5. Expected results
 
 - `python -m fow.validate submission` prints VALID, with 430,402 parameters and about 1e8 FLOPs per move.
-- On the MacBook Air: the first model's SHA-256 is entry-3's (`c00afb7e...7ca5ac`) and the final
-  weights should match the entry (`894285f0...419008`).
+- Fresh-clone run on the MacBook Air (Dec 1): the first model's SHA-256 was entry-3's (`c00afb7e...7ca5ac`),
+  the DAgger data had the same 162,135 positions, and the final weights matched the entry
+  (`894285f0...419008`), VALID. It took 6.5 hours because other jobs were running; about 5.3 hours alone.
 - Validation (printed by training): policy match with the teacher about 42%, pair accuracy about 0.92.
-- Local rating about 1395 (1395 [1376, 1405] with seed 1, 1396 [1377, 1414] with seed 2)
+- Local rating about 1385 to 1395 (1395 [1376, 1405] with seed 1, 1396 [1377, 1414] with seed 2;
+  the rebuild 1385 [1366, 1402] with seed 1)
   (`python -m fow.arena submission bot:greedy bot:guess-sf-4x500 bot:guess-sf-16x1000 --games 1000 --workers 8 --seed 1`).
 
 ## 6. Compute used in total
