@@ -393,18 +393,3 @@ new audit. Otherwise entry-3 stays and this goes in the report.
   above zero and is not lower than entry-4 against the bots. If round 2 does not beat the round-1
   96-channel model, that model is the entry-5 candidate instead.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
-
-## Dec 1: second DAgger round (written before training)
-
-- **Plan:** The 96-channel JEPA agent (the strongest so far) plays 10,000 more games with 4 random opening
-  moves each: half against itself (both sides' positions kept) and half against a mix of stronger
-  Stockfish bots that play under fog (`guess-sf-16x1000`, `32x4000`, `64x2000`, `8x16000`), with the same
-  full-board labels (seed 2). Then I train JEPA and no-JEPA at 96 channels on all the data (about 755K
-  positions) and compare them like before.
-- **Prediction:** The round-2 JEPA model beats both entry-4 and the round-1 96-channel model, and JEPA's
-  edge over no-JEPA grows with the extra data (a real increase only if it reaches about +25 Elo, as I set
-  before).
-- **Rule for entry-5:** release a new entry only if it beats entry-4 head-to-head with the whole interval
-  above zero and is not lower than entry-4 against the bots. If round 2 does not beat the round-1
-  96-channel model, that model is the entry-5 candidate instead.
-- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
