@@ -448,3 +448,11 @@ AI-assisted wording; the idea is mine.
 - **Verdict:** the main prediction holds. Without JEPA the after-move network is move-blind, 10 to 23 times less change than with JEPA, so the value head adds almost nothing to move choice (5 x 0.002 is about 0.01) and the agent plays by policy alone. With JEPA the lookahead actually works. Part of my prediction was wrong: round-1 no-JEPA was not fine, it was already move-blind and only kept a faint ordering, which round 2 then lost.
 - **Caveats:** one training seed per model; test positions come from games by the round-1 JEPA agent.
 - **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
+
+## Result: why it wins and loses, from game records (Dec 3)
+- **Setup:** 1,000 official games each against bot:guess-sf-16x1000 (seed 7, same openings) for entry-5 and no-JEPA r2, analyzed with jepa/analyze_games.py.
+- **Results:** entry-5 82.2% wins, rating 1491 [1463, 1520]; no-JEPA r2 83.3%, 1504 [1480, 1536]. Same strength against this bot.
+- **Losses:** 177 for entry-5, all to an attacker the agent could not see: 50% king already attacked by a hidden piece, 46% king moved into a hidden attack, 4% last move exposed the king. Attackers mostly long-range: queen 58, rook 56, bishop 29. No-JEPA: the same pattern (1 of 167 losses to a visible attacker).
+- **Missed wins:** 0 in 18,413 entry-5 moves. When the enemy king is capturable, it always takes it.
+- **Verdict:** the agent is tactically clean on what it can see; it loses to hidden long-range threats. JEPA does not reduce those losses against this bot, so its edge (+20 head-to-head) is not from avoiding hidden attackers. My guess, not tested: against this bot hidden threats decide games and neither model infers them, while against similar agents the working lookahead matters more. Better inference of hidden attackers is the clearest next step.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
