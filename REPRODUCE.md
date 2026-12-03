@@ -74,3 +74,6 @@ training, on a MacBook Air. Within "hours, not days".
 - **Data:** a different `--workers` value splits the games differently, so the data differs.
 - **Stockfish version:** the labels were made with Stockfish 19; `get_stockfish.sh` downloads the
   latest release, which may label some positions differently.
+
+## Verified (Dec 2)
+Fresh clone at commit 84d5d77, `bash reproduce.sh` on an M-series MacBook Air (MPS): all three stage hashes matched (c00afb7e, cea9c3f1, e7fde346), validation VALID, about 11 h 10 min end to end.
