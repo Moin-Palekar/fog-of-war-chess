@@ -439,3 +439,12 @@ new audit. Otherwise entry-3 stays and this goes in the report.
 Plan2 (opponent reply) didn't beat plan1 before DAgger. I think that's because it never trained on positions where its own plans went wrong. With round-2 DAgger data, the reply tower would see the opponent's best answers to the agent's own moves, so plan2 + DAgger should beat plan1 + DAgger head-to-head. Not tested in the class project (stopped at entry-5); left as future work.
 
 AI-assisted wording; the idea is mine.
+
+## Result: is the value head move-aware? (Dec 2)
+- **Data:** 11,296 fresh positions (seed 99, no model trained on them), each with 4 different valid candidates.
+- **After-move change** (how much the imagined board differs between candidate moves): JEPA r2 0.069, no-JEPA r2 0.003; JEPA r1 0.070, no-JEPA r1 0.007.
+- **Value spread across candidates** (true 0.087): JEPA r2 0.059, no-JEPA r2 0.000; JEPA r1 0.054, no-JEPA r1 0.002.
+- **Pair accuracy:** JEPA r2 0.897, no-JEPA r2 0.694; JEPA r1 0.874, no-JEPA r1 0.884.
+- **Verdict:** the main prediction holds. Without JEPA the after-move network is move-blind, 10 to 23 times less change than with JEPA, so the value head adds almost nothing to move choice (5 x 0.002 is about 0.01) and the agent plays by policy alone. With JEPA the lookahead actually works. Part of my prediction was wrong: round-1 no-JEPA was not fine, it was already move-blind and only kept a faint ordering, which round 2 then lost.
+- **Caveats:** one training seed per model; test positions come from games by the round-1 JEPA agent.
+- **AI help:** Wording and analysis were AI-assisted; the ideas and decisions are mine.
