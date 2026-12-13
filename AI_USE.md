@@ -13,3 +13,7 @@ pieces); the two-move version that guesses the opponent's reply; training agains
 opponents; every hypothesis and prediction in the journal; when to stop experimenting; and the
 choice of the final model. I reviewed and ran all the code on my own machine. Commits coauthored
 by an agent carry the trailer `Co-Authored-By: Claude`.
+
+
+## Final report (Dec 12)
+Claude drafted report.pdf from my journal and results, in my voice, and made the figures. I reviewed and approved the content, and checked the results and claims against my journal.
