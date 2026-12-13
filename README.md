@@ -176,3 +176,12 @@ project, [docs/RULES.md](docs/RULES.md) and `fow/game.py` decide.
 
 Ask on Canvas. Found a bug in the rules engine or referee? Open an issue in this repository with
 a game seed that reproduces it.
+
+
+## Final entry (frozen Dec 4)
+
+- **Release:** [entry-5](https://github.com/Moin-Palekar/fog-of-war-chess/releases/tag/entry-5), commit 141df5f. This is the model to evaluate; later commits only add the report and documentation.
+- **Report:** [report.pdf](report.pdf)
+- **Model, device and weight checksum:** [submission/MODEL.md](submission/MODEL.md)
+- **Reproduce it:** [REPRODUCE.md](REPRODUCE.md) and reproduce.sh
+- **Experiment record:** [JOURNAL.md](JOURNAL.md); AI use: [AI_USE.md](AI_USE.md)
