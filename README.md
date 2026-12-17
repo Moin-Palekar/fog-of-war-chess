@@ -7,6 +7,8 @@ from what it can see, imagines the board after each candidate move, and judges w
 Built for CSE 598 Introduction to Deep Learning at Arizona State University (Fall 2026), on the
 course's game framework. Full write-up: [report.pdf](report.pdf).
 
+![Elo against the reference bots at each stage, from 1295 to 1441](report/figures/fig1_progression.png)
+
 ## Results
 
 - **1441 Elo** (95% interval 1422 to 1459) against the course's reference bots, up from **1246**
